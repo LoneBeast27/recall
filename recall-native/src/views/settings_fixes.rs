@@ -17,7 +17,7 @@ use crate::{
 };
 use recall_fixes::offer::Offer;
 use recall_fixes::run::Result as RunResult;
-use recall_fixes::{Plan, Receipt};
+use recall_fixes::{FixId, Plan, Receipt};
 
 /// Which (i) lists are open, by fix and program (a view detail, not a setting).
 static OPEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
@@ -29,9 +29,11 @@ fn receipt_key(r: &Receipt) -> String {
 }
 
 /// The applied fixes the notice shows: every receipt on disk (also for a fix Recall no longer
-/// offers, so it can still be undone after a restart), less those closed this run.
-fn shown_receipts(applied: Vec<Receipt>, closed: &HashSet<String>) -> Vec<Receipt> {
-    applied.into_iter().filter(|r| !closed.contains(&receipt_key(r))).collect()
+/// offers, so it can still be undone after a restart), less those closed this run. The FPS fix
+/// shows only while FPS is still refused (`fps_refused`: waiting for the sign-out); once FPS
+/// works its "fixed" line would only repeat at every start.
+fn shown_receipts(applied: Vec<Receipt>, closed: &HashSet<String>, fps_refused: bool) -> Vec<Receipt> {
+    applied.into_iter().filter(|r| !closed.contains(&receipt_key(r)) && (r.fix != FixId::FpsPermission || fps_refused)).collect()
 }
 
 fn closed_now() -> HashSet<String> {
@@ -124,7 +126,7 @@ impl Root {
         let fps_refused = self.stats_on() && self.snap.session.as_ref().is_some_and(|s| s.fps_source == "no_permission");
         snap.offers.extend(fixes::fps_offer(fps_refused));
         let last = fixes::last();
-        snap.applied = shown_receipts(std::mem::take(&mut snap.applied), &closed_now());
+        snap.applied = shown_receipts(std::mem::take(&mut snap.applied), &closed_now(), fps_refused);
         let shown: Vec<String> = snap.applied.iter().map(receipt_key).collect();
         if snap.offers.is_empty() && snap.applied.is_empty() && last.is_none() {
             return (Vec::new(), shown);
@@ -312,9 +314,19 @@ mod tests {
         let receipt = Receipt { fix: FixId::MinecraftOverlayNvidia, target: r"C:\g\jre25\bin\javaw.exe".into(), applied_unix: 1, plan: plan(), undo: Vec::new() };
         assert!(!receipt.fix.offered(), "a fix that is off");
         let none = HashSet::new();
-        assert_eq!(shown_receipts(vec![receipt.clone()], &none).len(), 1, "shown at start");
+        assert_eq!(shown_receipts(vec![receipt.clone()], &none, false).len(), 1, "shown at start");
         let closed: HashSet<String> = [receipt_key(&receipt)].into();
-        assert!(shown_receipts(vec![receipt.clone()], &closed).is_empty(), "not again this run after close");
+        assert!(shown_receipts(vec![receipt.clone()], &closed, false).is_empty(), "not again this run after close");
+    }
+
+    /// A friend saw "Show FPS on the stats island: fixed" at every start, long after FPS worked.
+    #[test]
+    fn the_fps_fix_line_shows_only_while_fps_is_still_refused() {
+        let account = "S-1-5-21-1-2-3-1001";
+        let receipt = Receipt { fix: FixId::FpsPermission, target: account.into(), applied_unix: 1, plan: recall_fixes::plan::fps_permission(account), undo: Vec::new() };
+        let none = HashSet::new();
+        assert_eq!(shown_receipts(vec![receipt.clone()], &none, true).len(), 1, "refused: waiting for the sign-out");
+        assert!(shown_receipts(vec![receipt.clone()], &none, false).is_empty(), "FPS works: no line at start");
     }
 
     #[test]
