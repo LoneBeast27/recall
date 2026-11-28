@@ -152,6 +152,13 @@ impl EditPlan {
         if sources.len() != audio_indices.len() {
             return plan;
         }
+        // Only a carrier that is heard counts: a muted Desktop (or earlier Mix) track carries
+        // nothing, so the apps it held are merged as the user set them.
+        let heard = |stream_index: usize| !self.audio.iter().any(|s| s.stream_index == stream_index && s.muted);
+        let carrier_heard = audio_indices.iter().zip(sources).any(|(&i, s)| (s == SOURCE_DESKTOP || s == SOURCE_MIX) && heard(i));
+        if !carrier_heard {
+            return plan;
+        }
         for (at, &stream_index) in audio_indices.iter().enumerate() {
             if !app_already_carried(sources, at) {
                 continue;

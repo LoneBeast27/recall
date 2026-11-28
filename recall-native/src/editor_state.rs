@@ -155,6 +155,8 @@ impl EditorState {
             Ok(preview) => (Some(preview), String::new()),
             Err(error) => (None, format!("Preview unavailable: {error}")),
         };
+        // editor.json, read once.
+        let prefs = crate::services::editor_prefs::EditorPrefs::load();
         Self {
             info: None,
             visuals: VisualAssets::default(),
@@ -192,8 +194,8 @@ impl EditorState {
             listen_spans: vec![],
             area: Rc::new(Cell::new(None)),
             portrait: false,
-            merge_audio: crate::services::editor_prefs::EditorPrefs::load().mix_down,
-            mix_box: crate::services::editor_prefs::EditorPrefs::load().mix_box(),
+            merge_audio: prefs.mix_down,
+            mix_box: prefs.mix_box(),
             drag: None,
             drag_from: None,
             generation: 0,

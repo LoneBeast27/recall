@@ -219,6 +219,21 @@ fn the_engine_keeps_an_app_another_track_carries_out_of_the_mix() {
 }
 
 #[test]
+fn a_muted_desktop_track_carries_no_app_so_the_app_is_merged() {
+    let sources = |s: &[&str]| s.iter().map(|x| (*x).to_owned()).collect::<Vec<String>>();
+    // Desktop muted to keep only the app's sound: the app and the mic still make the Mix.
+    let desktop = sources(&[SOURCE_DESKTOP, SOURCE_MIC, "app:a.exe"]);
+    let muted_desktop = plan(vec![AudioSetting { stream_index: 1, gain_db: 0.0, muted: true, mix: true }], None);
+    assert_eq!(muted_desktop.with_carried_apps_apart(&[1, 2, 3], &desktop).audio_outputs(&[1, 2, 3]), vec![AudioOutput::Mix(vec![2, 3])]);
+    // The same for an earlier export's Mix track that is muted.
+    let exported = sources(&[SOURCE_MIX, SOURCE_MIC, "app:a.exe"]);
+    assert_eq!(muted_desktop.with_carried_apps_apart(&[1, 2, 3], &exported).audio_outputs(&[1, 2, 3]), vec![AudioOutput::Mix(vec![2, 3])]);
+    // A heard Desktop track still keeps the app apart.
+    let heard = plan(vec![], None);
+    assert_eq!(heard.with_carried_apps_apart(&[1, 2, 3], &desktop).audio_outputs(&[1, 2, 3]), vec![AudioOutput::Mix(vec![1, 2]), AudioOutput::Track(3)]);
+}
+
+#[test]
 fn a_saved_edit_missing_a_track_gets_0_1_11s_starting_setting() {
     let desktop = tagged(&[SOURCE_DESKTOP, SOURCE_MIC, "app:a.exe"]);
     let saved: Vec<bool> = desktop.audio.iter().map(|t| desktop.saved_default_setting(t).mix).collect();
