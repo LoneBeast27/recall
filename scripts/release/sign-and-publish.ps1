@@ -90,7 +90,11 @@ if ($sha -ne $m.setup.sha256 -or (Get-Item -LiteralPath $setup).Length -ne $m.se
 $revision = (Get-Content -LiteralPath (Join-Path $Bundle 'SOURCE-REVISION.txt') -TotalCount 1).Trim().ToLowerInvariant()
 if ($revision -ne $m.revision) { throw "SOURCE-REVISION.txt ($revision) is not the manifest's revision ($($m.revision))." }
 $exes = @($setup) + @(Get-ChildItem -LiteralPath (Join-Path $Bundle 'recall-app') -Filter '*.exe' | ForEach-Object FullName)
-if ($exes.Count -ne 5) { throw "Expected Setup and 4 Recall executables, found $($exes.Count)." }
+# The four Recall executables must be there; the runner bundle also carries RecallUninstall.exe.
+$app = @($exes | ForEach-Object { Split-Path $_ -Leaf })
+$unknown = @($app | Where-Object { $_ -notin @('RecallSetup.exe', 'recall-native.exe', 'recall.exe', 'recall-hdr.exe', 'recall-overlay.exe', 'RecallUninstall.exe') })
+$missing = @('recall-native.exe', 'recall.exe', 'recall-hdr.exe', 'recall-overlay.exe') | Where-Object { $_ -notin $app }
+if ($missing -or $unknown) { throw "The bundle's executables are not the release set (missing: $($missing -join ', '); unexpected: $($unknown -join ', '))." }
 foreach ($exe in $exes) {
     # The numeric file version (the text field reads 0.1.11 on the Rust exes, 0.1.11.0 on Setup).
     $vi = (Get-Item -LiteralPath $exe).VersionInfo
