@@ -28,6 +28,9 @@ Changes to Recall for Windows that you can see or feel. Older releases are descr
 - **Group by date and game together.** The Group by menu has a Date column (Off, Time window,
   Day, Week, Month, Year) and a Game column. Set both to group games inside each date. Weeks run
   Monday to Sunday.
+- **Calmer audio meters.** The level meters in Settings, Audio and in the clip editor rise
+  smoothly, fall back over about two seconds and use Recall's red; the peak line holds for a
+  second before it falls.
 
 ### Fixed
 
@@ -38,6 +41,8 @@ Changes to Recall for Windows that you can see or feel. Older releases are descr
 - **Start with Windows stays on.** If you turned Start with Windows on, Recall puts its startup
   entry back when it goes missing, and Settings tells you when Windows' own Startup apps switch
   keeps Recall off. Recall never turns it on for you.
+- **FPS notice stays quiet.** Once FPS works, "Show FPS on the stats island: fixed" no longer
+  comes back at every start, and a "fixed" line you close stays closed after a restart.
 
 ### Updating
 
