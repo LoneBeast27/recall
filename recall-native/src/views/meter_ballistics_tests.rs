@@ -60,7 +60,7 @@ fn the_peak_line_waits_then_falls_and_never_below_the_bar() {
     // Then falls at its own rate.
     run(&mut meter, Some((-20.0, -20.0)), 0.55);
     let fallen = -3.0 - meter.hold;
-    assert!((fallen - HOLD_FALL_DB_PER_S * 0.5).abs() < 0.3, "fell {fallen} dB");
+    assert!((fallen - HOLD_FALL_DB_PER_S * 0.5).abs() < 0.6, "fell {fallen} dB");
     // And stops on the bar.
     run(&mut meter, Some((-20.0, -20.0)), 3.0);
     assert!((meter.hold - meter.rms).abs() < 0.01 && (meter.rms + 20.0).abs() < 0.1, "{meter:?}");
@@ -115,4 +115,18 @@ fn a_screenshot_draws_meters_at_rest() {
     let shown = MeterBank::at_rest(&[Some((-12.0, -9.0)), None]);
     assert_eq!((shown[0].rms, shown[0].hold), (-12.0, -9.0));
     assert_eq!(shown[1], Meter::default());
+}
+
+#[test]
+fn a_full_bar_empties_in_two_seconds_and_the_peak_line_falls_as_fast() {
+    // Full scale is -60..0 dB (`bar_fraction`).
+    let mut meter = Meter { rms: 0.0, hold: 0.0, held_s: 0.0 };
+    run(&mut meter, None, 1.0);
+    assert!((meter.rms + 30.0).abs() < 0.01, "half way after 1 s: {}", meter.rms);
+    let mut meter = Meter { rms: 0.0, hold: 0.0, held_s: 0.0 };
+    run(&mut meter, None, 2.0 - 1.0 / 60.0);
+    assert!(meter.rms > -60.0 && meter.rms < -59.0, "{}", meter.rms);
+    run(&mut meter, None, 1.0 / 60.0);
+    assert!(crate::services::meters::bar_fraction(meter.rms) < 1e-4, "empty at 2 s: {}", meter.rms);
+    assert_eq!(HOLD_FALL_DB_PER_S, RELEASE_DB_PER_S);
 }

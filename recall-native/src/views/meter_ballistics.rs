@@ -8,12 +8,12 @@ use crate::services::meters::FLOOR_DB;
 
 /// Rise time constant: the bar covers about 63% of a jump in this time (smooth, no snap).
 pub const ATTACK_S: f32 = 0.05;
-/// How fast the bar falls once the level drops.
-pub const RELEASE_DB_PER_S: f32 = 20.0;
+/// How fast the bar falls once the level drops: the full 60 dB scale empties in 2 s.
+pub const RELEASE_DB_PER_S: f32 = 30.0;
 /// How long the peak-hold line stays at a new peak before it falls.
 pub const HOLD_S: f32 = 1.0;
-/// How fast the peak-hold line falls after its wait (never below the bar).
-pub const HOLD_FALL_DB_PER_S: f32 = 15.0;
+/// How fast the peak-hold line falls after its wait: as fast as the bar (never below it).
+pub const HOLD_FALL_DB_PER_S: f32 = RELEASE_DB_PER_S;
 /// The bottom of the drawn scale (`bar_fraction`): a silent meter below it is done moving.
 const VISIBLE_FLOOR_DB: f32 = -60.0;
 /// Longest frame step: a stalled or first frame never jumps the bar.
