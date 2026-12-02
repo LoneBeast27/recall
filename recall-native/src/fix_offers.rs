@@ -77,7 +77,7 @@ fn read() -> Snapshot {
     // A "fixed" line the user closed stays closed after a restart (it used to come back at
     // every start, also long after the fix worked).
     let closed = fixes_dir().map(|d| Dismissed::closed(&d));
-    let applied_shown = applied.iter().filter(|r| !closed.as_ref().is_some_and(|c| c.contains(r.fix, &r.target))).cloned().collect();
+    let applied_shown = not_closed(&applied, closed.as_ref());
     // An offer for a fix that is already applied to the same program is stale.
     let offers = Offer::default_dir()
         .map(|d| Offer::list(&d))
@@ -119,11 +119,25 @@ pub fn close_applied(receipts: &[Receipt]) {
     }
     if let Some(dir) = fixes_dir() {
         let closed = Dismissed::closed(&dir);
-        for r in receipts {
+        for r in receipts.iter().filter(|r| r.fix != FixId::FpsPermission) {
             let _ = closed.add(r.fix, &r.target);
         }
     }
     invalidate();
+}
+
+/// The receipts whose "fixed" line was not closed for good. The FPS line is never closed for
+/// good: it shows only while FPS is still refused, so hiding it on disk could hide a refusal
+/// that is still there.
+fn not_closed(applied: &[Receipt], closed: Option<&Dismissed>) -> Vec<Receipt> {
+    applied.iter().filter(|r| r.fix == FixId::FpsPermission || !closed.is_some_and(|c| c.contains(r.fix, &r.target))).cloned().collect()
+}
+
+/// A fix applied (again): a line closed for an earlier apply of it must not hide the new one.
+fn reopen_closed(fix: FixId, target: &str) {
+    if let Some(dir) = fixes_dir() {
+        let _ = Dismissed::closed(&dir).remove(fix, target);
+    }
 }
 
 /// Not now: remembered on disk for this fix and program, so the recorder
@@ -174,7 +188,10 @@ pub fn apply(offer: Offer, owner: isize) {
             let outcome = crate::fps_setup::add_now(owner);
             match fps_receipt(&outcome, &offer, now()) {
                 Some(receipt) => match Store::default_dir().map(|d| Store::new(d).save(&receipt)) {
-                    Some(Ok(_)) => RunResult::DoneWithNote(FPS_ALLOWED.into()),
+                    Some(Ok(_)) => {
+                        reopen_closed(FixId::FpsPermission, &receipt.target);
+                        RunResult::DoneWithNote(FPS_ALLOWED.into())
+                    }
                     _ => RunResult::DoneWithNote(format!("{FPS_ALLOWED} (Its undo record could not be saved, so Undo is not available here.)")),
                 },
                 None => fps_result(outcome),
@@ -183,10 +200,11 @@ pub fn apply(offer: Offer, owner: isize) {
     }
     start(offer.plan.fix, offer.target.clone(), Action::Apply, move |helper| {
         let result = run::apply(&offer.plan, &offer.target, helper, false);
-        if result == RunResult::Done
-            && let Some(dir) = Offer::default_dir()
-        {
-            let _ = Offer::remove(&dir, offer.plan.fix, &offer.target);
+        if result == RunResult::Done {
+            reopen_closed(offer.plan.fix, &offer.target);
+            if let Some(dir) = Offer::default_dir() {
+                let _ = Offer::remove(&dir, offer.plan.fix, &offer.target);
+            }
         }
         result
     });
@@ -333,6 +351,23 @@ pub fn report_text(last: &Last, plan: Option<&recall_fixes::Plan>) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    /// Closing keeps a fixed line hidden after a restart, except the FPS line, which shows
+    /// only while FPS is still refused (closing it for good could hide a real refusal).
+    #[test]
+    fn a_closed_line_stays_hidden_but_the_fps_line_is_never_closed_for_good() {
+        let dir = std::env::temp_dir().join(format!("recall-fix-closed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let closed = Dismissed::closed(&dir);
+        let receipt = |fix: FixId, target: &str| Receipt { fix, target: target.into(), applied_unix: 1, plan: recall_fixes::plan::fps_permission(target), undo: Vec::new() };
+        let (mc, fps) = (receipt(FixId::MinecraftOverlayNvidia, r"C:\g\javaw.exe"), receipt(FixId::FpsPermission, "S-1-5-21-1-2-3-1001"));
+        closed.add(mc.fix, &mc.target).unwrap();
+        closed.add(fps.fix, &fps.target).unwrap();
+        let shown: Vec<FixId> = not_closed(&[mc.clone(), fps.clone()], Some(&closed)).iter().map(|r| r.fix).collect();
+        assert_eq!(shown, [FixId::FpsPermission], "the closed line stays hidden; FPS is left to its own rule");
+        assert_eq!(not_closed(&[mc.clone()], None).len(), 1, "no fixes folder: nothing hidden");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     use super::*;
 
     const ME: &str = "S-1-5-21-1-2-3-1001";
