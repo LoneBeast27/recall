@@ -106,11 +106,24 @@ impl Dismissed {
     pub fn add(&self, fix: FixId, target: &str) -> Result<(), String> {
         let mut all = self.read();
         all.insert(Self::key(fix, target));
+        self.write(&all)
+    }
+
+    /// Forget one entry (a fix applied again shows its new "fixed" line).
+    pub fn remove(&self, fix: FixId, target: &str) -> Result<(), String> {
+        let mut all = self.read();
+        if !all.remove(&Self::key(fix, target)) {
+            return Ok(());
+        }
+        self.write(&all)
+    }
+
+    fn write(&self, all: &BTreeSet<String>) -> Result<(), String> {
         if let Some(dir) = self.file.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let tmp = self.file.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        std::fs::write(&tmp, serde_json::to_vec_pretty(all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         std::fs::rename(&tmp, &self.file).map_err(|e| e.to_string())
     }
 }

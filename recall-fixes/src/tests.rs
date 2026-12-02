@@ -219,6 +219,25 @@ fn a_closed_fixed_line_survives_a_restart() {
     assert!(dir.0.join("closed.json").exists() && !dir.0.join("dismissed.json").exists());
 }
 
+/// A fix applied again forgets its closed line, so the new "fixed" line and its Undo show;
+/// a missing or broken closed.json hides nothing.
+#[test]
+fn a_reapplied_fix_forgets_its_closed_line_and_a_broken_file_hides_nothing() {
+    let dir = TempDir::new("closed-reopen");
+    let (fix, target) = (FixId::MinecraftOverlayNvidia, r"C:\g\jre25in\javaw.exe");
+    let closed = Dismissed::closed(&dir.0);
+    assert!(!closed.contains(fix, target), "no file: nothing hidden");
+    closed.add(fix, target).unwrap();
+    assert!(closed.contains(fix, &target.to_uppercase()), "the same program in other case");
+    closed.remove(fix, target).unwrap();
+    assert!(!closed.contains(fix, target), "applied again: shown again");
+    closed.remove(fix, target).unwrap();
+    std::fs::write(dir.0.join("closed.json"), b"{not json").unwrap();
+    assert!(!closed.contains(fix, target), "a broken file hides nothing");
+    closed.add(fix, target).unwrap();
+    assert!(closed.contains(fix, target), "and is replaced on the next close");
+}
+
 #[test]
 fn not_now_survives_a_restart() {
     let dir = TempDir::new("dismissed");
