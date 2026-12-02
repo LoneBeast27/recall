@@ -95,8 +95,14 @@ impl Root {
     /// frame lays it out at a new size.
     fn schedule_frames(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Playback animates at the display refresh rate. The meters draw on a new level (a
-        // wake, `root_wake::audio_moved`) and keep frames only while their ballistics move.
-        if (self.route == Route::Audio && self.meters_moving && !self.in_background()) || (self.route == Route::Editor && (self.ed.playing || (!self.ed.loading.grey.is_empty() && self.ed.loading.failed.is_none()))) {
+        // wake, `root_wake::audio_moved`) and keep frames only while their ballistics move;
+        // the editor's export meters likewise fall to rest after a pause.
+        let meters = match self.route {
+            Route::Audio => self.audio_meters.moving,
+            Route::Editor => self.export_meters.moving,
+            _ => false,
+        };
+        if (meters && !self.in_background()) || (self.route == Route::Editor && (self.ed.playing || (!self.ed.loading.grey.is_empty() && self.ed.loading.failed.is_none()))) {
             window.request_animation_frame();
         }
         // Right after a frame lays out the preview at a new size (resize, maximize), move the

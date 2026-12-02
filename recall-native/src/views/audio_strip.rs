@@ -23,7 +23,8 @@ const METER_H: f32 = 176.;
 const READOUT_W: f32 = 52.;
 const READOUT_GAP: f32 = 12.;
 /// Level zones like a broadcast mixer: green to -20 dB, yellow to -9 dB, red above.
-const ZONES: [(f32, f32, u32); 3] = [(-60., -20., theme::ACTIVE), (-20., -9., theme::WARNING), (-9., 0., theme::ERROR)];
+/// Loudness zones in the app's signal red: quiet, loud, hot (the red's strength).
+const ZONES: [(f32, f32, f32); 3] = [(-60., -20., 0.45), (-20., -9., 0.7), (-9., 0., 1.0)];
 
 pub(crate) fn kind_icon(kind: Kind) -> Icon {
     match kind {
@@ -34,21 +35,26 @@ pub(crate) fn kind_icon(kind: Kind) -> Icon {
     }
 }
 
+/// The peak-hold line over the red bar: grey, white near clipping (above -1 dB).
+fn hold_color(hold_db: f32) -> u32 {
+    if hold_db > -1.0 { theme::TEXT } else { theme::MUTED }
+}
+
 /// The vertical level meter: zoned fill to `rms_db`, a peak-hold line at `hold_db`.
 fn meter(rms_db: f32, hold_db: f32, live: bool) -> Div {
     let fill = bar_fraction(rms_db);
     let mut bar = div().w(px(10.)).h(px(METER_H)).relative().rounded(px(3.)).bg(c(theme::BASE)).border_1().border_color(c(theme::BORDER_SUBTLE));
     if live {
-        for (lo, hi, color) in ZONES {
+        for (lo, hi, strength) in ZONES {
             let (from, to) = (bar_fraction(lo), bar_fraction(hi));
             let height = (fill.min(to) - from).max(0.0);
             if height > 0.0 {
-                bar = bar.child(div().absolute().left_0().right_0().bottom(relative(from)).h(relative(height)).bg(c(color)));
+                bar = bar.child(div().absolute().left_0().right_0().bottom(relative(from)).h(relative(height)).bg(theme::ca(theme::SIGNAL, strength)));
             }
         }
         let hold = bar_fraction(hold_db);
         if hold > 0.0 {
-            let color = if hold_db > -1.0 { theme::SIGNAL } else { theme::TEXT };
+            let color = hold_color(hold_db);
             bar = bar.child(div().absolute().left_0().right_0().bottom(relative(hold)).h(px(2.)).bg(c(color)));
         }
     }
@@ -61,16 +67,16 @@ pub(crate) fn meter_horizontal(rms_db: f32, hold_db: f32, live: bool, height: f3
     let fill = bar_fraction(rms_db);
     let mut bar = div().w_full().h(px(height)).relative().rounded(px(2.)).bg(c(theme::BASE)).border_1().border_color(c(theme::BORDER_SUBTLE)).overflow_hidden();
     if live {
-        for (lo, hi, color) in ZONES {
+        for (lo, hi, strength) in ZONES {
             let (from, to) = (bar_fraction(lo), bar_fraction(hi));
             let width = (fill.min(to) - from).max(0.0);
             if width > 0.0 {
-                bar = bar.child(div().absolute().top_0().bottom_0().left(relative(from)).w(relative(width)).bg(c(color)));
+                bar = bar.child(div().absolute().top_0().bottom_0().left(relative(from)).w(relative(width)).bg(theme::ca(theme::SIGNAL, strength)));
             }
         }
         let hold = bar_fraction(hold_db);
         if hold > 0.0 {
-            let color = if hold_db > -1.0 { theme::SIGNAL } else { theme::TEXT };
+            let color = hold_color(hold_db);
             bar = bar.child(div().absolute().top_0().bottom_0().left(relative(hold)).w(px(2.)).bg(c(color)));
         }
     }
