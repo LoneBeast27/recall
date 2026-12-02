@@ -365,7 +365,7 @@ mod tests {
         closed.add(fps.fix, &fps.target).unwrap();
         let shown: Vec<FixId> = not_closed(&[mc.clone(), fps.clone()], Some(&closed)).iter().map(|r| r.fix).collect();
         assert_eq!(shown, [FixId::FpsPermission], "the closed line stays hidden; FPS is left to its own rule");
-        assert_eq!(not_closed(&[mc.clone()], None).len(), 1, "no fixes folder: nothing hidden");
+        assert_eq!(not_closed(std::slice::from_ref(&mc), None).len(), 1, "no fixes folder: nothing hidden");
         let _ = std::fs::remove_dir_all(&dir);
     }
     use super::*;
