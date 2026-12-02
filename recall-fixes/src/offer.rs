@@ -85,6 +85,12 @@ impl Dismissed {
         Dismissed { file: fixes_dir.join("dismissed.json") }
     }
 
+    /// Applied fixes whose "fixed" line the user closed: the notice no longer shows them at
+    /// start (the receipt stays, so nothing about the fix itself changes).
+    pub fn closed(fixes_dir: &Path) -> Dismissed {
+        Dismissed { file: fixes_dir.join("closed.json") }
+    }
+
     fn key(fix: FixId, target: &str) -> String {
         format!("{}:{}", fix.as_str(), target_hash(target))
     }

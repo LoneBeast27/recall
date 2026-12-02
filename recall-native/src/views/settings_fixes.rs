@@ -21,7 +21,7 @@ use recall_fixes::{FixId, Plan, Receipt};
 
 /// Which (i) lists are open, by fix and program (a view detail, not a setting).
 static OPEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
-/// Applied fixes whose "fixed" line was closed this run (they show again at the next start).
+/// Applied fixes whose "fixed" line was closed this run (also kept on disk, `fixes::close_applied`).
 static CLOSED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 fn receipt_key(r: &Receipt) -> String {
@@ -84,7 +84,7 @@ pub(crate) fn result_line(last: &Last, plan: &Plan) -> (String, u32) {
 impl Root {
     /// The fix notice: a small card in the window's corner, only while Recall has detected a
     /// fixable problem, an applied fix can still be undone (also after a restart, until its line
-    /// is closed for this run), or a fix just gave a result.
+    /// is closed), or a fix just gave a result.
     /// One short line per fix; the exact changes sit behind its (i). No list of past fixes and
     /// no instructions in the app (the user, 2026-11-12: "we either offer to fix and fix it if
     /// we detect the issue or we document on the project's github"; "we arent going to tell the
@@ -96,9 +96,10 @@ impl Root {
         }
         let show_close = (fixes::last().is_some() || !shown.is_empty()) && !fixes::running();
         let close = ui::button("fix-notice-close", Variant::Ghost).child(icon(Icon::X, 14., theme::TERTIARY)).on_click(cx.listener(move |_, _, _, cx| {
-            // The result line goes; the "fixed" lines shown now stay closed until the next start.
+            // The result line goes; the "fixed" lines shown now stay closed, also after a restart.
             fixes::clear_last();
-            close_receipts(shown.clone());
+            close_receipts(shown.iter().map(receipt_key));
+            fixes::close_applied(&shown);
             cx.notify();
         }));
         Some(
@@ -119,15 +120,15 @@ impl Root {
         )
     }
 
-    /// The notice's lines, and the keys of the "fixed" lines among them (for close).
-    fn fix_notice_items(&mut self, cx: &mut Context<Self>) -> (Vec<AnyElement>, Vec<String>) {
+    /// The notice's lines, and the "fixed" receipts among them (for close).
+    fn fix_notice_items(&mut self, cx: &mut Context<Self>) -> (Vec<AnyElement>, Vec<Receipt>) {
         let mut snap = fixes::snapshot();
         // FPS: stats on, and the recorder says FPS is refused for lack of the group.
         let fps_refused = self.stats_on() && self.snap.session.as_ref().is_some_and(|s| s.fps_source == "no_permission");
         snap.offers.extend(fixes::fps_offer(fps_refused));
         let last = fixes::last();
         snap.applied = shown_receipts(std::mem::take(&mut snap.applied), &closed_now(), fps_refused);
-        let shown: Vec<String> = snap.applied.iter().map(receipt_key).collect();
+        let shown: Vec<Receipt> = snap.applied.clone();
         if snap.offers.is_empty() && snap.applied.is_empty() && last.is_none() {
             return (Vec::new(), shown);
         }

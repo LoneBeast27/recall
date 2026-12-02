@@ -208,6 +208,17 @@ fn offers_save_list_and_go_away() {
     assert!(Offer::list(&offers).is_empty());
 }
 
+/// A closed "fixed" line stays closed at the next start, apart from Not now.
+#[test]
+fn a_closed_fixed_line_survives_a_restart() {
+    let dir = TempDir::new("closed");
+    let (fix, account) = (FixId::FpsPermission, "S-1-5-21-1-2-3-1001");
+    Dismissed::closed(&dir.0).add(fix, account).unwrap();
+    assert!(Dismissed::closed(&dir.0).contains(fix, account), "the next app run reads it");
+    assert!(!Dismissed::new(&dir.0).contains(fix, account), "a closed line is not a Not now");
+    assert!(dir.0.join("closed.json").exists() && !dir.0.join("dismissed.json").exists());
+}
+
 #[test]
 fn not_now_survives_a_restart() {
     let dir = TempDir::new("dismissed");
