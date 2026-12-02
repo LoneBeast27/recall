@@ -64,17 +64,9 @@ impl EditorState {
         (gain, export.is_some_and(|s| s.muted) || listen.muted)
     }
 
-    /// Track `track`'s export level meter (dBFS RMS, peak): the track as it plays, after its
-    /// export gain. The listening level never moves it. Export-muted or nothing playing: None.
-    pub fn export_meter(&self, track: usize) -> Option<(f32, f32)> {
-        let levels = match shot_meter_levels(self) {
-            Some(levels) => levels,
-            None => self.preview.as_ref()?.track_levels(),
-        };
-        self.export_meter_with(track, &levels)
-    }
-
-    /// [`Self::export_meter`] for tracks `0..count`, reading the player's levels once.
+    /// Each track's export level meter (dBFS RMS, peak) for tracks `0..count`: the track as it
+    /// plays, after its export gain. The listening level never moves it. Export-muted or nothing
+    /// playing: None. Reads the player's levels once.
     pub fn export_meters(&self, count: usize) -> Vec<Option<(f32, f32)>> {
         let levels = shot_meter_levels(self).or_else(|| self.preview.as_ref().map(|p| p.track_levels())).unwrap_or_default();
         (0..count).map(|track| self.export_meter_with(track, &levels)).collect()
@@ -93,7 +85,7 @@ impl EditorState {
         }
     }
 
-    /// [`Self::export_meter`] from the player's levels (before gain and mute).
+    /// [`Self::export_meters`] for one track, from the player's levels (before gain and mute).
     pub(crate) fn export_meter_with(&self, track: usize, levels: &[crate::audio::TrackLevel]) -> Option<(f32, f32)> {
         let stream = self.lane_stream(track)?;
         let export = self.setting(stream);
@@ -280,7 +272,7 @@ mod meter_tests {
         ed.toggle_mute(1);
         assert_eq!(ed.export_meter_with(1, &playing()), None, "export-muted: empty");
         assert_eq!(ed.export_meter_with(0, &[]), None, "nothing playing: empty");
-        assert_eq!(ed.export_meter(0), None, "no player: empty");
+        assert_eq!(ed.export_meters(2), vec![None, None], "no player: empty");
     }
 
     #[test]
