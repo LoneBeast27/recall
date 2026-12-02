@@ -8,6 +8,7 @@ pub mod editor;
 pub mod folders_settings;
 pub mod folders_sync;
 pub mod library;
+pub mod meter_ballistics;
 pub mod pages;
 pub mod quality_preview;
 pub mod setup_runner;

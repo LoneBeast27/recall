@@ -66,7 +66,7 @@ pub fn spec_for(source: &Source, game_pid: Option<u32>) -> MeterSpec {
     MeterSpec { label: source.id.clone(), target }
 }
 
-const FLOOR_DB: f32 = -90.0;
+pub const FLOOR_DB: f32 = -90.0;
 
 /// New levels wake the UI pass (the Audio page shows, Recall is in front).
 static WAKES: AtomicBool = AtomicBool::new(true);

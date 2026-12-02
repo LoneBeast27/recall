@@ -74,6 +74,17 @@ impl EditorState {
         self.export_meter_with(track, &levels)
     }
 
+    /// [`Self::export_meter`] for tracks `0..count`, reading the player's levels once.
+    pub fn export_meters(&self, count: usize) -> Vec<Option<(f32, f32)>> {
+        let levels = shot_meter_levels(self).or_else(|| self.preview.as_ref().map(|p| p.track_levels())).unwrap_or_default();
+        (0..count).map(|track| self.export_meter_with(track, &levels)).collect()
+    }
+
+    /// A screenshot run sets the meters' level (`RECALL_SHOT_METER_DB`): draw them at rest there.
+    pub fn meters_scripted(&self) -> bool {
+        shot_meter_levels(self).is_some()
+    }
+
     /// The export audio panel (and its meters) is on screen or not; the player measures levels
     /// only while it is.
     pub fn set_meters_wanted(&self, wanted: bool) {

@@ -238,46 +238,11 @@ pub(crate) fn setting_row_with(title: &str, after_title: Option<AnyElement>, det
         )
 }
 
-
-/// A meter still animates: the bar has not reached its level, or the peak-hold line sits
-/// above the peak and will fall (within 0.05 dB counts as there: the rise only approaches).
-pub(crate) fn ballistics_moving(rms: f32, hold: f32, target: f32, peak: f32) -> bool {
-    (rms - target).abs() > 0.05 || hold > rms.max(peak) + 0.05
-}
-
 impl Root {
-    /// Meter ballistics per frame: fast rise (~30 ms), 26 dB/s fall, 0.8 s peak hold
-    /// then 18 dB/s fall. Returns (displayed RMS dB, displayed peak dB) per meter.
+    /// The Audio page's meters for this frame, with the shared ballistics
+    /// (`meter_ballistics.rs`). Returns (displayed RMS dB, displayed peak dB) per meter.
     pub(crate) fn meter_ballistics(&mut self, readings: &[crate::services::meters::MeterReading]) -> Vec<(f32, f32)> {
-        let now = std::time::Instant::now();
-        let dt = now.duration_since(self.frame_at).as_secs_f32().min(0.1);
-        self.frame_at = now;
-        if self.meter_display.len() != readings.len() {
-            self.meter_display = readings.iter().map(|_| (-90.0, -90.0, now)).collect();
-        }
-        let mut moving = false;
-        let shown = readings
-            .iter()
-            .zip(self.meter_display.iter_mut())
-            .map(|(r, (rms, hold, at))| {
-                let target = if r.state == MeterState::Live { r.rms_db.max(-90.0) } else { -90.0 };
-                if target > *rms {
-                    *rms += (target - *rms) * (dt / 0.03).min(1.0);
-                } else {
-                    *rms = (*rms - 26.0 * dt).max(target);
-                }
-                let peak = if r.state == MeterState::Live { r.peak_db.max(-90.0) } else { -90.0 };
-                if peak >= *hold {
-                    *hold = peak;
-                    *at = now;
-                } else if now.duration_since(*at).as_secs_f32() > 0.8 {
-                    *hold = (*hold - 18.0 * dt).max(*rms).max(-90.0);
-                }
-                moving |= ballistics_moving(*rms, *hold, target, peak);
-                (*rms, *hold)
-            })
-            .collect();
-        self.meters_moving = moving;
-        shown
+        let levels: Vec<_> = readings.iter().map(|r| (r.state == MeterState::Live).then_some((r.rms_db, r.peak_db))).collect();
+        self.audio_meters.step(&levels, std::time::Instant::now()).iter().map(|m| (m.rms, m.hold)).collect()
     }
 }

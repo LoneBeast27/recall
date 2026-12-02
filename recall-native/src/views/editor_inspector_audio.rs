@@ -13,7 +13,7 @@ use crate::{
     root::Root,
     theme::{self, c},
     ui::{self, Icon},
-    views::audio_strip::meter_horizontal,
+    views::{audio_strip::meter_horizontal, meter_ballistics::{Meter, MeterBank}},
 };
 
 /// Dimming for a greyed row (a track kept as its own) and for still controls.
@@ -35,6 +35,9 @@ impl Root {
         if count > 1 {
             column = column.child(merge_row(merge, cx));
         }
+        // Each meter eases to its level and falls back slowly (`meter_ballistics.rs`).
+        let levels = self.ed.export_meters(count);
+        let meters = if self.ed.meters_scripted() { MeterBank::at_rest(&levels) } else { self.export_meters.step(&levels, std::time::Instant::now()) };
         for (index, track) in tracks.iter().enumerate() {
             let setting = self.ed.setting(track.stream_index).cloned();
             let gain = setting.as_ref().map_or(0.0, |s| s.gain_db);
@@ -44,7 +47,7 @@ impl Root {
             let greyed = count > 1 && merge && !in_mix;
             let name = track_name(&track.name, index);
             let detail = format!("{} · {} kHz", channels(track.channels), track.sample_rate as f32 / 1000.0);
-            let meter = self.ed.export_meter(index);
+            let meter = meters[index];
             if index > 0 {
                 column = column.child(ui::hairline());
             }
@@ -82,10 +85,9 @@ impl Root {
     }
 
     /// The export gain slider over its level meter, then the value.
-    fn gain_row(&mut self, index: usize, gain: f64, meter: Option<(f32, f32)>, dim: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn gain_row(&mut self, index: usize, gain: f64, meter: Meter, dim: bool, cx: &mut Context<Self>) -> AnyElement {
         let span = self.ed.gain_spans.get(index).cloned();
         let fraction = ((gain - GAIN_MIN) / (GAIN_MAX - GAIN_MIN)) as f32;
-        let (rms, hold) = meter.unwrap_or((-90.0, -90.0));
         let slider = div()
             .id(("gain", index))
             .h(px(16.))
@@ -120,7 +122,7 @@ impl Root {
                     .flex_col()
                     .gap(px(4.))
                     .child(slider)
-                    .child(div().relative().child(crate::trace::target(format!("export-meter-{index}"))).child(meter_horizontal(rms, hold, meter.is_some(), 6.))),
+                    .child(div().relative().child(crate::trace::target(format!("export-meter-{index}"))).child(meter_horizontal(meter.rms, meter.hold, meter.shows(), 6.))),
             )
             .child(div().w(px(58.)).text_right().font_family(theme::mono()).text_size(px(12.)).child(format_db(gain)))
             .into_any_element()

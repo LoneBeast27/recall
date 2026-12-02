@@ -60,6 +60,7 @@ impl Root {
         // export panel, so no meters to measure for).
         self.ed.set_meters_wanted(!self.full.video());
         if self.full.video() {
+            self.export_meters.clear();
             return div().id("editor").flex_1().min_w_0().min_h_0().relative().flex().child(measure).child(self.render_preview(cx)).into_any_element();
         }
         let page = div().id("editor").flex_1().min_w_0().min_h_0().relative().flex().flex_col().gap(px(8.)).px(px(8.)).pb(px(8.)).child(measure);

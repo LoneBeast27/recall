@@ -128,8 +128,10 @@ pub struct Root {
     pub corner_open: bool,
     /// Right-click menu on a library clip tile.
     pub tile_menu: Option<crate::views::tile_menu::TileMenu>,
-    /// Displayed meter levels with ballistics: (rms dB, peak-hold dB, peak time).
-    pub meter_display: Vec<(f32, f32, Instant)>,
+    /// The Audio page's meters as drawn (ballistics; `moving` keeps frames coming).
+    pub audio_meters: crate::views::meter_ballistics::MeterBank,
+    /// The editor's export meters as drawn, the same way.
+    pub export_meters: crate::views::meter_ballistics::MeterBank,
     /// Tile press that may become a drag-out: (path, window x, y).
     pub drag_origin: Option<(String, f32, f32)>,
     /// The rename field was on screen in the last frame.
@@ -159,7 +161,6 @@ pub struct Root {
     pub pending_folder: Option<crate::views::folders_sync::PendingFolder>,
     /// When to check whether the recorder is running and start it (once per launch).
     controller_check_at: Option<Instant>,
-    pub frame_at: Instant,
     /// The top-level window (a scripted instance without one never counts as background).
     hwnd: Option<isize>,
     /// The window is active (in front), from gpui's activation events (`root_poll.rs`).
@@ -167,8 +168,6 @@ pub struct Root {
     activation: Option<gpui::Subscription>,
     /// Meter and MIDI revisions the Audio page last drew (`root_wake::audio_moved`).
     audio_seen: (u64, u64),
-    /// The meters' displayed levels still move (ballistics): the Audio page asks for frames.
-    pub(crate) meters_moving: bool,
     /// A recorder status change arrived in the background and is not drawn yet.
     status_stale: bool,
     /// The pill's clock (`root_poll::recorder_clock_tick`): no status replies, drain seconds drawn.
