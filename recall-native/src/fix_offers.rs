@@ -74,6 +74,10 @@ fn preview() -> Snapshot {
 
 fn read() -> Snapshot {
     let applied = Store::default_dir().map(|d| Store::new(d).list()).unwrap_or_default();
+    // A "fixed" line the user closed stays closed after a restart (it used to come back at
+    // every start, also long after the fix worked).
+    let closed = fixes_dir().map(|d| Dismissed::closed(&d));
+    let applied_shown = applied.iter().filter(|r| !closed.as_ref().is_some_and(|c| c.contains(r.fix, &r.target))).cloned().collect();
     // An offer for a fix that is already applied to the same program is stale.
     let offers = Offer::default_dir()
         .map(|d| Offer::list(&d))
@@ -81,7 +85,7 @@ fn read() -> Snapshot {
         .into_iter()
         .filter(|o| !applied.iter().any(|r| r.fix == o.plan.fix && r.target.eq_ignore_ascii_case(&o.target)))
         .collect();
-    Snapshot { offers: offered_only(offers), applied }
+    Snapshot { offers: offered_only(offers), applied: applied_shown }
 }
 
 /// Offers for fixes Recall still offers: a file left from before a fix was turned off shows
@@ -105,6 +109,21 @@ pub fn running() -> bool {
 
 pub fn last() -> Option<Last> {
     LAST.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
+/// The notice's close button on "fixed" lines: remembered on disk, so they do not show again
+/// at the next start. Undo for them is then gone from the notice; the receipt stays.
+pub fn close_applied(receipts: &[Receipt]) {
+    if blocked() {
+        return;
+    }
+    if let Some(dir) = fixes_dir() {
+        let closed = Dismissed::closed(&dir);
+        for r in receipts {
+            let _ = closed.add(r.fix, &r.target);
+        }
+    }
+    invalidate();
 }
 
 /// Not now: remembered on disk for this fix and program, so the recorder
