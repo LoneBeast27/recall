@@ -142,7 +142,7 @@ impl NativePreview {
                 return Err(error);
             }
         }
-        self.last_drift_check.set(Instant::now());
+        self.drift_guard.reset(Instant::now());
         self.audio_seen.set((self.audio.position(), Instant::now()));
         self.picture_guard.reset();
         Ok(())
@@ -151,6 +151,7 @@ impl NativePreview {
     pub fn pause(&mut self) -> Result<(), String> {
         self.prime_started = None;
         self.picture_guard.reset();
+        self.drift_guard.reset(Instant::now());
         let mut picture_was_playing = false;
         if let Some(player) = &self.player {
             if self.has_audio {
@@ -268,7 +269,7 @@ impl NativePreview {
         set_player_position(player, picture)?;
         self.placed.sent(picture);
         self.rest.set((picture < seconds).then_some(seconds));
-        self.last_drift_check.set(Instant::now());
+        self.drift_guard.reset(Instant::now());
         self.audio_seen.set((seconds, Instant::now()));
         self.picture_guard.reset();
         Ok(())
@@ -289,22 +290,34 @@ impl NativePreview {
                 return Ok(video_position);
             }
         }
+        let now = Instant::now();
         if self.audio.is_playing()
             && !self.past_video_end(audio_position)
-            && self.last_drift_check.get().elapsed() >= Duration::from_millis(500)
+            && self.drift_guard.due(now)
+            && let Some(player) = &self.player
         {
-            if let Some(player) = &self.player {
-                let video_position = player_position(player)?;
-                if (video_position - audio_position).abs() > 0.075 {
-                    self.placed.release();
-                    self.place_video(audio_position)?;
-                    self.placed.release();
-                    self.drift_seeks.set(self.drift_seeks.get() + 1);
+            let read = crate::drift_guard::Read {
+                sound: audio_position,
+                picture: player_position(player)?,
+                picture_playing: unsafe { player.GetState() }.is_ok_and(|state| state == MFP_MEDIAPLAYER_STATE_PLAYING),
+                sound_moving: now.duration_since(self.audio_seen.get().1) < SOUND_MOVING,
+            };
+            if let Some(target) = self.drift_guard.check(read, now) {
+                self.placed.release();
+                self.place_video(target)?;
+                self.placed.release();
+                self.drift_seeks.set(self.drift_seeks.get() + 1);
+                if self.drift_guard.streak() == crate::drift_guard::STREAK_WORTH_LOGGING {
+                    self.drift_streaks.set(self.drift_streaks.get() + 1); // logged by the editor
                 }
             }
-            self.last_drift_check.set(Instant::now());
         }
         Ok(audio_position)
+    }
+
+    /// What a drift correction aims ahead by now, seconds (player log).
+    pub fn drift_lead(&self) -> f64 {
+        self.drift_guard.lead()
     }
 
     /// The sound plays but the video player sits paused (a Pause that landed after Play, see
@@ -437,6 +450,9 @@ impl Placed {
 fn already_placed(placed: Option<f64>, at: Option<f64>, picture: f64) -> bool {
     placed.is_some_and(|last| (last - picture).abs() < 0.001) && at.is_some_and(|at| (at - picture).abs() < PLACED_SLACK)
 }
+
+/// The sound clock counts as moving when it changed this recently (it moves every 20 ms buffer).
+const SOUND_MOVING: Duration = Duration::from_millis(150);
 
 /// How far the player's own position may be from the time last sent and still count as there.
 const PLACED_SLACK: f64 = 0.005;

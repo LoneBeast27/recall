@@ -212,9 +212,13 @@ pub struct NativePreview {
     /// The sound failed for this clip and the picture plays on (`media_sound.rs`).
     sound: sound::SoundFallback,
     com_initialized: bool,
-    last_drift_check: Cell<Instant>,
+    /// When the picture is re-seeked to follow the sound, and to where (`drift_guard.rs`).
+    drift_guard: crate::drift_guard::DriftGuard,
     /// Times the video was re-seeked to follow the audio clock (test trace).
     pub(crate) drift_seeks: Cell<u32>,
+    /// Times drift corrections ran [`crate::drift_guard::STREAK_WORTH_LOGGING`] in a row without
+    /// the picture keeping step (player log).
+    pub(crate) drift_streaks: Cell<u32>,
     /// Last audio-clock reading and when it last changed (stall detection while playing).
     pub(crate) audio_seen: Cell<(f64, Instant)>,
     pub(crate) audio_restarted: Cell<Instant>,

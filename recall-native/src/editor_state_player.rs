@@ -81,6 +81,10 @@ impl EditorState {
                 drop(self.preview.replace(fresh));
                 self.renew.broken = false;
                 self.applied_rect = (0, 0, 0, 0);
+                // The fresh player counts from 0: without this its first event of each kind went unlogged.
+                self.audio_stalls_seen = 0;
+                self.picture_replays_seen = 0;
+                self.drift_streaks_seen = 0;
                 crate::trace::player_event("player made again", serde_json::json!({ "why": why }));
                 true
             }
