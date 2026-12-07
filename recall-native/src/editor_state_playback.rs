@@ -138,6 +138,13 @@ impl EditorState {
             let clip = self.info.as_ref().map(|i| i.path.clone());
             crate::trace::player_event("picture paused under playing sound: played again", serde_json::json!({ "clip": clip, "position": pos }));
         }
+        let drift_streaks = preview.drift_streaks.get();
+        if drift_streaks != self.drift_streaks_seen {
+            self.drift_streaks_seen = drift_streaks;
+            let clip = self.info.as_ref().map(|i| i.path.clone());
+            let detail = serde_json::json!({ "clip": clip, "position": pos, "in_a_row": crate::drift_guard::STREAK_WORTH_LOGGING, "aims_ahead": preview.drift_lead() });
+            crate::trace::player_event("picture keeps falling behind the sound: re-seeked again", detail);
+        }
         self.saw_native_playing |= native_playing;
         let settled = self.play_started.is_some_and(|t| t.elapsed() >= Duration::from_millis(250));
         let free = self.free_play;

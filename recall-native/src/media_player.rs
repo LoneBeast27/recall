@@ -117,8 +117,9 @@ impl NativePreview {
             has_audio: false,
             sound: Default::default(),
             com_initialized,
-            last_drift_check: Cell::new(Instant::now()),
+            drift_guard: Default::default(),
             drift_seeks: Cell::new(0),
+            drift_streaks: Cell::new(0),
             audio_seen: Cell::new((0.0, Instant::now())),
             audio_restarted: Cell::new(Instant::now()),
             audio_stalls: Cell::new(0),
@@ -373,7 +374,7 @@ impl NativePreview {
         self.placed.release();
         self.held.set(None);
         self.picture_guard.reset();
-        self.last_drift_check.set(Instant::now());
+        self.drift_guard.forget(Instant::now());
     }
 
     pub fn is_ready(&self) -> bool {
