@@ -1,6 +1,7 @@
 //! Opening a clip without waiting for the slow drive. A clip on a hard drive starts copying to
 //! the SSD, the player and the sound decoder read that copy as it grows, and the editor gets
-//! the clip as soon as the file's index is in. The engine's stems, waveforms and filmstrip
+//! the clip as soon as the file's index is in. The index read does not queue behind long
+//! background work on the drive (`storage::run_io_brief`). The engine's stems, waveforms and filmstrip
 //! follow when the copy is complete (`Done::Prepared` then upgrades the open clip).
 //! A clip too large for the video tier takes the same path without the copy (`ClipFill::direct`).
 //! Anything that cannot stream (no sample tables, no ffprobe) opens the old way.
@@ -156,14 +157,25 @@ fn stream(generation: u64, path: &str) -> Option<StreamedClip> {
     }
 }
 
+/// An index read slower than this is written to the player log.
+const SLOW_INDEX_MS: u128 = 1500;
+
 fn open_streaming(source: &Path, metadata: &std::fs::Metadata) -> Result<StreamedClip, String> {
     // A head on the SSD (the filter probe's) holds the index: nothing waits on the hard drive.
     let from_head = storage::clip_head(source, metadata).and_then(|head| read_index(&head, source).ok());
     let (probed, moov) = match from_head {
         Some(read) => read,
         None => {
+            // A brief read (ffprobe and a few header reads): when the drive's lane is busy with a
+            // long task, it runs here instead of waiting the task out.
             let lane_source = source.to_path_buf();
-            storage::run_io(source, Priority::Interactive, move || read_index(&lane_source, &lane_source))??
+            let started = std::time::Instant::now();
+            let read = storage::run_io_brief(source, Priority::Interactive, move || read_index(&lane_source, &lane_source))??;
+            let ms = started.elapsed().as_millis();
+            if ms > SLOW_INDEX_MS {
+                crate::trace::player_event("clip index was slow", serde_json::json!({ "clip": source.to_string_lossy(), "ms": ms }));
+            }
+            read
         }
     };
     let index_chunks = moov.0 / CHUNK..=(moov.1.saturating_sub(1)) / CHUNK;

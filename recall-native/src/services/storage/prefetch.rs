@@ -59,8 +59,13 @@ pub enum PrefetchEvent {
 pub type Sink = Arc<dyn Fn(PrefetchEvent) + Send + Sync>;
 
 /// Prepares a clip's editor media (audio stems, poster, filmstrip) without opening it;
-/// returns the bytes now cached for it. Called on the clip's disk lane.
-pub type PrepareEditor = fn(&str) -> Result<u64, String>;
+/// returns the bytes now cached for it. Called on the clip's disk lane; it stops early (an
+/// error) once `stop` answers true.
+pub type PrepareEditor = fn(&str, &dyn Fn() -> bool) -> Result<u64, String>;
+
+#[path = "prefetch_yield.rs"]
+mod prefetch_yield;
+use prefetch_yield::prepare_yielding;
 
 static RECORDER_BUSY: AtomicBool = AtomicBool::new(false);
 
@@ -342,8 +347,14 @@ impl Feed {
                 sink(PrefetchEvent::Scrub(path, result));
             }
             Step::Editor => {
-                if let Ok(bytes) = (self.library.prepare)(&path) {
-                    self.gate.add(step, bytes);
+                // An open, a hover or an export queued on this drive stops the engine (a cut-off
+                // engine leaves no partial stems, `prepare_leftovers.rs`), and this clip is first
+                // again once the drive is idle: an open never waits out a whole preparation.
+                let stop = || super::attention::background_held() || super::lane::demand_waiting();
+                match prepare_yielding(self.library.prepare, &path, &stop) {
+                    (Ok(bytes), _) => self.gate.add(step, bytes),
+                    (Err(_), true) => self.order.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push_front((step, index)),
+                    (Err(error), false) => crate::startup::mark(&format!("editor prep skipped: {error}")),
                 }
             }
             Step::Video => match self.warm_light(clip, index == self.top.unwrap_or(usize::MAX)) {
