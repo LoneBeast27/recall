@@ -183,6 +183,9 @@ impl Root {
                 format!("Custom {fps} fps, set under Advanced.")
             } else if automatic {
                 String::new()
+            } else if info.is_none() {
+                // The clip is still opening: `recorded` may still be the previous clip's.
+                format!("Constant {fps} fps. Gaps hold the last captured frame.")
             } else {
                 format!("Constant {fps} fps. Gaps hold the last captured frame. Recorded at {recorded} fps, the highest an export can use: for slow motion, set the part's Speed.")
             };
@@ -201,7 +204,7 @@ impl Root {
                     .flex_col()
                     .gap(px(6.))
                     .text_size(px(12.))
-                    .child(detail_row("Length", format!("{} of {}", timecode(kept), timecode(self.ed.duration())), true))
+                    .child(detail_row("Length", if info.is_some() { format!("{} of {}", timecode(kept), timecode(self.ed.duration())) } else { String::new() }, true))
                     .child(detail_row("Resolution", dimensions, false))
                     .child(detail_row("Audio", audio_note, false))
                     .child(detail_row(

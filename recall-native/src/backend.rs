@@ -308,13 +308,14 @@ type Prepared=(ClipInfo,VisualAssets,Option<String>,bool);
 fn adds_to_cache(copied:bool,engine_ran:bool,had_visuals:bool)->bool{copied||engine_ran||!had_visuals}
 /// Smart-cache fill step (runs on the clip's disk lane): prepares editor media — audio stems,
 /// waveforms, poster, filmstrip — without opening the clip, from the SSD copy when there is
-/// one. Returns the bytes now cached for it.
-pub fn prefetch_editor_media(path:&str)->Result<u64,String>{
+/// one. Returns the bytes now cached for it. `stop` cuts the engine off (on-demand work is
+/// waiting for the drive).
+pub fn prefetch_editor_media(path:&str,stop:&dyn Fn()->bool)->Result<u64,String>{
     let source=std::fs::canonicalize(path).map_err(|e|format!("resolve source: {e}"))?;
     let metadata=source.metadata().map_err(|e|format!("stat source: {e}"))?;
     let copy=storage::cached_video(&source.to_string_lossy()).map(PathBuf::from);
     let input=engine_input(&source,&metadata,copy.as_deref());
-    let info=run_engine_prepare(&input,storage::drive_kind(&input).is_hdd(),&||false)?;
+    let info=run_engine_prepare(&input,storage::drive_kind(&input).is_hdd(),stop)?;
     let frames_from=copy.unwrap_or_else(||source.clone());
     let (visuals,_)=visual_assets::visuals_best_effort(&source,&frames_from,info.duration);
     let dirs=editor_dirs(&info);
